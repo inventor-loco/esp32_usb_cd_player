@@ -1,5 +1,7 @@
 # ESP USB CD Player
 
+> **Fork notice:** This branch (`s3-devkit-innomaker-dac`) is a fork of [`kilrah/esp32_usb_cd_player`](https://github.com/kilrah/esp32_usb_cd_player) adding a headless **`s3_devkit`** board preset for a generic **ESP32-S3-DevKitC N16R8** paired with an **Innomaker Raspberry Pi HiFi DAC HAT** (TI PCM5122 at I2C `0x4D` + TPA6133 headphone amp). See [docs/ESP32-S3-DevKitC-Innomaker-DAC.md](docs/ESP32-S3-DevKitC-Innomaker-DAC.md) and [docs/wiring_s3_devkit_innomaker_dac.svg](docs/wiring_s3_devkit_innomaker_dac.svg) for full wiring, PCM5122 setup details, and build/OTA steps. All upstream board presets (`default`, `p4`, `s31`) remain intact.
+
 An ESP-based standalone audio CD player. It reads audio CDs from a USB optical drive connected to the ESP's USB Host port, plays them through an I2S DAC, shows track info on a display and provides a webui for interaction. Hardware button controls not implemented yet.
 USB ODDs are all either SATA or IDE behind a bridge anyway, so any existing IDE/SATA desktop/laptop drive should work behind an appropriate USB adapter.
 
@@ -101,6 +103,7 @@ port (+ touch), backlight (0-16), I2S pins and an audio codec hook. A board with
 | Preset | Target | Board | Build dir / sdkconfig | Screen layout |
 |---|---|---|---|---|
 | `default` | esp32s3 | LilyGO T-Display S3 ([components/tdisplay_s3](components/tdisplay_s3)) | `build/`, `sdkconfig` | small (320x170) |
+| `s3_devkit` | esp32s3 | ESP32-S3-DevKitC N16R8 ([components/s3_devkit](components/s3_devkit)) | `build_s3_devkit/`, `sdkconfig.s3_devkit` | none |
 | `p4` | esp32p4 | Guition JC1060P470-V2 ([components/jc1060p470_v2](components/jc1060p470_v2)) | `build_p4/`, `sdkconfig.p4` | large (1024x600, touch) |
 | `s31` | esp32s31 | ESP32-S31-Function-CoreBoard-1 ([components/s31_coreboard](components/s31_coreboard)) | `build_s31/`, `sdkconfig.s31` | none |
 
@@ -110,6 +113,24 @@ with a supported resolution only needs its board component. Settings shared by a
 its own component lock file (`dependencies.lock`, `dependencies.lock.esp32p4`, `dependencies.lock.esp32s31`). Everything in `components/` is
 seen by the component manager for every target, so a board component's target-specific dependencies need a
 `rules: - if: "target == ..."` entry.
+
+### ESP32-S3-DevKitC N16R8 + Innomaker HiFi DAC HAT (ESP32-S3, headless)
+
+Added in this fork. Generic **ESP32-S3-DevKitC-1 N16R8** (16 MB flash, 8 MB octal PSRAM, **no display**) driven from the web UI and UART0 serial console, wired to an **Innomaker Raspberry Pi HiFi DAC HAT** (TI PCM5122 at I2C `0x4D` + TPA6133 headphone amp). Full wiring diagram, troubleshooting, and PCM5122 technical notes are in [docs/ESP32-S3-DevKitC-Innomaker-DAC.md](docs/ESP32-S3-DevKitC-Innomaker-DAC.md).
+
+| Item | GPIO / detail |
+|---|---|
+| USB Host | Native USB-OTG port (`GPIO19/20`), full speed (12 Mbit/s). Tested with a Slimtype `DVD A DA8AESH` behind a JMicron USB bridge (`VID 0x152d PID 0x2338`) |
+| Console / Flash | On-board USB-UART bridge on UART0 (`GPIO43/44`), auto-reset/download supported |
+| Audio (default) | **Innomaker HiFi DAC HAT (PCM5122, I2C `0x4D`)**: 3-wire `64×fS` (`2.8224 MHz`) I2S with onboard oscillators disabled over I2C (`GPIO6=0, GPIO3=0`) so the PCM5122 BCK-PLL locks cleanly; **BCK = GPIO5** (HAT pin 12), **WS/LRCK = GPIO6** (HAT pin 35), **DOUT = GPIO7** (HAT pin 40), **SDA = GPIO8** (HAT pin 3), **SCL = GPIO9** (HAT pin 5), **DMUTE = GPIO4** (HAT pin 31), **5V** (HAT pin 2), **GND** (HAT pin 6). Leave HAT pins 1 & 17 disconnected |
+| Audio (option) | Generic hardware-mode PCM5102A (`CONFIG_S3_DEVKIT_DAC_PCM5102` in menuconfig *Board: ESP32-S3-DevKitC N16R8*) |
+
+```powershell
+idf.py --preset s3_devkit build
+idf.py --preset s3_devkit -p <UART port> flash monitor
+# Subsequent updates over Wi-Fi OTA:
+python tools/ota.py cdplayer.local build_s3_devkit/usbhost_cd.bin
+```
 
 ### Guition JC1060P470-V2 (ESP32-P4)
 
