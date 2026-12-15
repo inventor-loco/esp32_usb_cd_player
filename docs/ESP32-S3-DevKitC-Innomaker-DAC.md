@@ -8,6 +8,8 @@ This fork adds headless (`BOARD_HAS_DISPLAY 0`, no LVGL) support for a standard 
 
 All upstream board presets (`default` LilyGO T-Display S3, `p4` Guition JC1060P470-V2, `s31` ESP32-S31-Function-CoreBoard-1) remain intact.
 
+![ESP32-S3-DevKitC N16R8 wired to Innomaker HiFi DAC HAT and Slimtype USB DVD drive](img/s3-devkit-innomaker-dac.jpg)
+
 ## Tested Hardware
 
 | Component | Details |

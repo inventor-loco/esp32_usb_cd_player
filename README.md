@@ -118,6 +118,8 @@ seen by the component manager for every target, so a board component's target-sp
 
 Added in this fork. Generic **ESP32-S3-DevKitC-1 N16R8** (16 MB flash, 8 MB octal PSRAM, **no display**) driven from the web UI and UART0 serial console, wired to an **Innomaker Raspberry Pi HiFi DAC HAT** (TI PCM5122 at I2C `0x4D` + TPA6133 headphone amp). Full wiring diagram, troubleshooting, and PCM5122 technical notes are in [docs/ESP32-S3-DevKitC-Innomaker-DAC.md](docs/ESP32-S3-DevKitC-Innomaker-DAC.md).
 
+![ESP32-S3-DevKitC N16R8 with Innomaker HiFi DAC HAT](docs/img/s3-devkit-innomaker-dac.jpg)
+
 | Item | GPIO / detail |
 |---|---|
 | USB Host | Native USB-OTG port (`GPIO19/20`), full speed (12 Mbit/s). Tested with a Slimtype `DVD A DA8AESH` behind a JMicron USB bridge (`VID 0x152d PID 0x2338`) |
