@@ -6,11 +6,8 @@ dependencies:
     # To work on the driver, point override_path at a local checkout instead (see AGENTS.md).
     git: https://github.com/kilrah/esp_usb_host_atapi.git
     version: v0.1.4
-  # Board support: one board per target (CMakePresets.json). Each provides board.h.
-  tdisplay_s3:
-    path: ../components/tdisplay_s3
-    rules:
-      - if: "target == esp32s3"
+  # Board support: ESP32-S3 boards (tdisplay_s3, s3_devkit) are local components selected in main/CMakeLists.txt
+  # via PRIV_REQUIRES so only the active board's board.h is on the include path.
   jc1060p470_v2:
     path: ../components/jc1060p470_v2
     rules:

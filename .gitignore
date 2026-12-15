@@ -36,6 +36,8 @@ sdkconfig.p4
 sdkconfig.p4.old
 sdkconfig.s31
 sdkconfig.s31.old
+sdkconfig.s3_devkit
+sdkconfig.s3_devkit.old
 
 # ESP-IDF dependencies
 # For older versions or manual component management

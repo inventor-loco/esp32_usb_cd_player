@@ -30,7 +30,7 @@ esp_err_t audio_out_init(void)
     chan_cfg.auto_clear = true;     /* send silence on underrun / pause */
     ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &s_tx, NULL), TAG, "new channel");
 
-    const i2s_std_config_t std_cfg = {
+    i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(AUDIO_SAMPLE_RATE), /* MCLK = 256 fs */
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
@@ -42,11 +42,15 @@ esp_err_t audio_out_init(void)
             .invert_flags = {0},
         },
     };
+#if defined(BOARD_I2S_BCK_64FS) && BOARD_I2S_BCK_64FS
+    std_cfg.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_32BIT; /* 64*fs BCK = 2.8224 MHz */
+    std_cfg.slot_cfg.ws_width = I2S_SLOT_BIT_WIDTH_32BIT;       /* 50% duty-cycle LRCK (32 BCKs per channel) */
+#endif
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
     ESP_LOGI(TAG, "I2S out: %d Hz, 16-bit stereo, MCLK %d BCK %d WS %d DOUT %d", AUDIO_SAMPLE_RATE,
              AUDIO_PIN_MCLK, AUDIO_PIN_BCLK, AUDIO_PIN_WS, AUDIO_PIN_DOUT);
-    /* Codec / amplifier setup needs MCLK running. Not fatal: the player (and the I2S pins) keep working. */
+    /* Codec / amplifier setup needs MCLK/BCK running. Not fatal: the player (and the I2S pins) keep working. */
     esp_err_t err = board_audio_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Audio codec init failed: %s", esp_err_to_name(err));
@@ -122,12 +126,19 @@ void audio_out_check_pins(void)
         int expect_hz;
     } pins[] = {
         {"MCLK (SCK)", AUDIO_PIN_MCLK, AUDIO_SAMPLE_RATE * 256},
+#if defined(BOARD_I2S_BCK_64FS) && BOARD_I2S_BCK_64FS
+        {"BCK", AUDIO_PIN_BCLK, AUDIO_SAMPLE_RATE * 64},
+#else
         {"BCK", AUDIO_PIN_BCLK, AUDIO_SAMPLE_RATE * 32},
+#endif
         {"LCK (WS)", AUDIO_PIN_WS, AUDIO_SAMPLE_RATE},
         {"DIN", AUDIO_PIN_DOUT, -1},
     };
     const int window_us = 2000; /* MCLK: ~22600 edges, fits the 16-bit counter */
     for (int i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+        if (pins[i].gpio < 0) {
+            continue;
+        }
         int n = count_edges(pins[i].gpio, window_us);
         int hz = n < 0 ? -1 : (int)((int64_t)n * 1000000 / window_us);
         if (pins[i].expect_hz > 0) {

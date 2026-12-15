@@ -1,0 +1,57 @@
+menu "Board: ESP32-S3-DevKitC N16R8"
+    depends on IDF_TARGET_ESP32S3
+
+    choice S3_DEVKIT_DAC
+        prompt "Audio DAC"
+        default S3_DEVKIT_DAC_INNOMAKER_PCM5122
+        help
+            External I2S DAC wired to the DevKitC header.
+
+        config S3_DEVKIT_DAC_INNOMAKER_PCM5122
+            bool "Innomaker HiFi DAC HAT (PCM5122 over I2C 0x4D, 3-wire I2S)"
+            help
+                Innomaker Raspberry Pi HiFi DAC HAT (Allo Boss compatible, PCM5122 at I2C 0x4D,
+                TPA6133 headphone amp). Uses 3-wire I2S (BCK/LRCK/DIN, no MCLK) with the
+                PCM5122 internal PLL locked to BCK, plus I2C setup and DMUTE (pin 31).
+
+        config S3_DEVKIT_DAC_PCM5102
+            bool "Generic PCM5102A module (hardware mode, no I2C)"
+            help
+                Hardware-configured PCM5102A board with MCLK/BCK/LRCK/DIN.
+    endchoice
+
+    config S3_DEVKIT_I2S_MCLK
+        int "I2S MCLK (PCM5102 SCK) GPIO (-1 = unused)"
+        depends on S3_DEVKIT_DAC_PCM5102
+        default 4
+        help
+            Master clock output (256 * 44.1 kHz). Set to -1 if unused (e.g. PCM5102 SCK tied to GND).
+
+    config S3_DEVKIT_I2S_BCLK
+        int "I2S BCLK GPIO"
+        default 5
+
+    config S3_DEVKIT_I2S_WS
+        int "I2S WS / LRCK GPIO"
+        default 6
+
+    config S3_DEVKIT_I2S_DOUT
+        int "I2S DOUT (DAC DIN) GPIO"
+        default 7
+
+    config S3_DEVKIT_I2C_SDA
+        int "DAC I2C SDA GPIO"
+        depends on S3_DEVKIT_DAC_INNOMAKER_PCM5122
+        default 8
+
+    config S3_DEVKIT_I2C_SCL
+        int "DAC I2C SCL GPIO"
+        depends on S3_DEVKIT_DAC_INNOMAKER_PCM5122
+        default 9
+
+    config S3_DEVKIT_DAC_MUTE_GPIO
+        int "DAC DMUTE GPIO (HAT pin 31, active-low mute; -1 = unused)"
+        depends on S3_DEVKIT_DAC_INNOMAKER_PCM5122
+        default 4
+
+endmenu

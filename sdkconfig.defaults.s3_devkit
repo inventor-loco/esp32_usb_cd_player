@@ -1,0 +1,9 @@
+# Generic ESP32-S3-DevKitC N16R8 (16 MB quad flash, 8 MB octal PSRAM), headless (no display).
+# Applied after sdkconfig.defaults and sdkconfig.defaults.esp32s3.
+CONFIG_IDF_TARGET="esp32s3"
+
+# Console on default UART0 (TX = GPIO43, RX = GPIO44) via the board's CH343/CP2102 USB-UART bridge.
+# Overrides the T-Display S3 custom UART pins from sdkconfig.defaults.esp32s3.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_CUSTOM=n
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
