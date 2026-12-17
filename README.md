@@ -62,6 +62,7 @@ the component manager).
 | Partition table: 2 × 2.5 MB OTA app slots + ~10.9 MB LittleFS at `/data` (for cached track lists / covers) | Working (album info cache in `/data/meta`). The app is ~1.6 MB |
 | Power saving: drive spin-down after 2 min without playback; backlight dimming / off (web UI *Settings > Display*) | Working |
 | Admin password for firmware upload and settings (HTTP Basic auth) | Working (optional, off by default) |
+| CD ripping over Web UI (per-track `.wav` and full-disc Store-mode `.zip` + `cover.jpg`) | Working: async HTTP streaming (`~2.1×` realtime over Wi-Fi), canonical 44-byte 16-bit/44.1 kHz WAV, live progress & cancel. **TODO:** identify onboard microSD pinout and add ripping directly to internal SD card |
 
 Verified with an **HP BD ROM BC-5501H** (slim SATA BD drive) behind an **Initio** USB bridge
 (VID 0x13fd, PID 0x0840, interface subclass 0x02 / ATAPI, Bulk-Only), using a pressed audio CD with
@@ -126,6 +127,8 @@ Added in this fork. Generic **ESP32-S3-DevKitC-1 N16R8** (16 MB flash, 8 MB octa
 | Console / Flash | On-board USB-UART bridge on UART0 (`GPIO43/44`), auto-reset/download supported |
 | Audio (default) | **Innomaker HiFi DAC HAT (PCM5122, I2C `0x4D`)**: 3-wire `64×fS` (`2.8224 MHz`) I2S with onboard oscillators disabled over I2C (`GPIO6=0, GPIO3=0`) so the PCM5122 BCK-PLL locks cleanly; **BCK = GPIO5** (HAT pin 12), **WS/LRCK = GPIO6** (HAT pin 35), **DOUT = GPIO7** (HAT pin 40), **SDA = GPIO8** (HAT pin 3), **SCL = GPIO9** (HAT pin 5), **DMUTE = GPIO4** (HAT pin 31), **5V** (HAT pin 2), **GND** (HAT pin 6). Leave HAT pins 1 & 17 disconnected |
 | Audio (option) | Generic hardware-mode PCM5102A (`CONFIG_S3_DEVKIT_DAC_PCM5102` in menuconfig *Board: ESP32-S3-DevKitC N16R8*) |
+| Enclosure | Parametric support-free 3-piece stacked 3D-printed case (`156 × 176 × 58 mm`): 9.5 mm slim ODD + `43 mm` rear SATA bay below, DAC HAT + ESP32-S3 stacked above, and 6× Cherry MX keyswitches on top — see [cad/README.md](cad/README.md) |
+| CD Ripping | Direct browser download from the Web UI (`GET /api/rip/track?t=N` canonical WAV, `GET /api/rip/disc` Store-mode `.zip` + `cover.jpg`, live progress & cancel). **TODO:** figure out onboard microSD pinout and add ripping to internal SD card — see [docs/ESP32-S3-DevKitC-Innomaker-DAC.md](docs/ESP32-S3-DevKitC-Innomaker-DAC.md#cd-ripping-direct-to-browser) |
 
 ```powershell
 idf.py --preset s3_devkit build

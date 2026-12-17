@@ -81,6 +81,7 @@ static struct {
     int volume;
     bool force_deemph;      /* apply de-emphasis to every track (test / audition) */
     bool autoplay;
+    bool ripping;           /* true while HTTP rip owns the optical drive */
     uint32_t underruns;
     uint32_t read_errors;
 } P;
@@ -211,7 +212,7 @@ void player_set_read_speed(uint16_t kbps, uint8_t methods)
 static void manage_spindown(bool want_read)
 {
     LOCK();
-    bool playing = P.state == PLAYER_PLAYING;
+    bool playing = P.state == PLAYER_PLAYING || P.ripping;
     bool can = P.has_disc && P.dev;
     int64_t now = esp_timer_get_time();
     if (playing) {
@@ -248,7 +249,8 @@ static void reader_task(void *arg)
 {
     while (true) {
         LOCK();
-        bool active = P.has_disc && P.dev && (P.state == PLAYER_PLAYING || P.state == PLAYER_PAUSED) &&
+        bool active = P.has_disc && P.dev && !P.ripping &&
+                      (P.state == PLAYER_PLAYING || P.state == PLAYER_PAUSED) &&
                       !P.reader_done;
         uint32_t lba = P.read_lba;
         uint32_t gen = P.gen;
@@ -674,7 +676,7 @@ void player_command(player_cmd_t cmd, int arg)
         UNLOCK();
         return;
     }
-    if (!P.has_disc) {
+    if (!P.has_disc || P.ripping) {
         UNLOCK();
         return;
     }
@@ -849,4 +851,119 @@ int player_get_tracks(player_track_info_t *out, int max)
     }
     UNLOCK();
     return n;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Rip support                                                              */
+/* ------------------------------------------------------------------------ */
+
+bool player_rip_begin(void)
+{
+    LOCK();
+    if (!P.has_disc || !P.dev || P.ripping) {
+        UNLOCK();
+        return false;
+    }
+    P.ripping = true;
+    P.state = PLAYER_STOPPED;
+    P.gen++;
+    P.reader_done = true;
+    drain_locked();
+    UNLOCK();
+    xTaskNotifyGive(P.reader_task);
+    xTaskNotifyGive(P.writer_task);
+    /* Wait for any in-flight reader_task USB transfer to release dev_lock */
+    xSemaphoreTake(P.dev_lock, portMAX_DELAY);
+    xSemaphoreGive(P.dev_lock);
+    return true;
+}
+
+void player_rip_end(void)
+{
+    LOCK();
+    P.ripping = false;
+    P.idle_since = esp_timer_get_time();
+    if (P.has_disc && P.toc.num_tracks > 0) {
+        int first = first_audio_track(0);
+        seek_locked(first >= 0 ? P.toc.tracks[first].lba : 0);
+    }
+    UNLOCK();
+}
+
+bool player_is_ripping(void)
+{
+    LOCK();
+    bool r = P.ripping;
+    UNLOCK();
+    return r;
+}
+
+int player_rip_get_disc(char *album, size_t album_len, char *artist, size_t artist_len,
+                        player_rip_track_t *tracks, int max_tracks)
+{
+    LOCK();
+    if (album && album_len) {
+        const char *a = album_text();
+        strlcpy(album, a ? a : "", album_len);
+    }
+    if (artist && artist_len) {
+        const char *ar = artist_text();
+        strlcpy(artist, ar ? ar : "", artist_len);
+    }
+    int count = 0;
+    if (P.has_disc) {
+        for (int i = 0; i < P.toc.num_tracks && count < max_tracks; i++) {
+            if (!track_is_audio(i)) {
+                continue;
+            }
+            const atapi_toc_entry_t *t = &P.toc.tracks[i];
+            player_rip_track_t *o = &tracks[count++];
+            o->number = t->number;
+            o->lba = t->lba;
+            o->length = atapi_toc_track_length(&P.toc, i);
+            copy_text(o->title, track_title(t->number));
+        }
+    }
+    UNLOCK();
+    return count;
+}
+
+esp_err_t player_rip_read_sectors(uint32_t lba, uint32_t count, uint8_t *buf)
+{
+    xSemaphoreTake(P.dev_lock, portMAX_DELAY);
+    LOCK();
+    atapi_host_device_handle_t dev = (P.ripping && P.has_disc) ? P.dev : NULL;
+    bool need_spinup = dev && P.spun_down;
+    UNLOCK();
+
+    if (!dev) {
+        xSemaphoreGive(P.dev_lock);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (need_spinup) {
+        atapi_host_start_stop(dev, true, false);
+        P.spun_down = false;
+        apply_read_speed();
+    }
+
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < READ_RETRIES && err != ESP_OK; attempt++) {
+        err = atapi_host_read_cd_audio(dev, lba, count, buf);
+        atapi_sense_t sense;
+        if (err == ESP_ERR_ATAPI_CHECK_CONDITION && atapi_host_get_last_sense(dev, &sense) == ESP_OK &&
+                sense.key == ATAPI_SENSE_NOT_READY && sense.asc == 0x04) {
+            ESP_LOGI(TAG, "Rip: drive not spinning (%s), starting it", atapi_sense_to_str(&sense));
+            atapi_host_start_stop(dev, true, false);
+            P.spun_down = false;
+            apply_read_speed();
+            err = atapi_host_read_cd_audio(dev, lba, count, buf);
+        }
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Rip LBA %"PRIu32"+%"PRIu32" attempt %d failed: %s (0x%x)",
+                     lba, count, attempt + 1, esp_err_to_name(err), err);
+        }
+    }
+    xSemaphoreGive(P.dev_lock);
+    return err;
 }

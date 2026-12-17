@@ -94,6 +94,32 @@ You can also upload `build_s3_devkit/usbhost_cd.bin` directly in the web UI at `
 - **Optical drive not responding after hard reset:** Some JMicron USB-IDE/SATA bridges (`152d:2338`) wedge if the ESP32 is hard-reset over USB/RTS (`Drive not responding - power-cycle it`). Unplugging and replugging the optical drive (or power-cycling USB) restores it immediately; clean software reboots via Wi-Fi OTA generally keep the drive alive.
 - **HAT LEDs:** Both `D3` (power, near Pin 2) and `D2` (activity, driven by PCM5122 `GPIO4` near the red RCA jack) should be lit once firmware boots.
 
+## CD Ripping (Direct to Browser)
+
+Audio CDs can be ripped directly from the Web UI (`http://cdplayer.local/`) to your browser with zero intermediate storage on the ESP32:
+
+- **Single track (`↓` icon on each audio track row):** `GET /api/rip/track?t=<N>` streams a bit-perfect, canonical **44-byte header 16-bit / 44.1 kHz stereo PCM `.wav`** (`01 - <Title>.wav`), compatible with simple portable players such as the SanDisk Clip Jam. Exact `Content-Length` is computed from the TOC sector count so browsers show native download progress and ETA.
+- **Full disc (`Rip disc (.zip)` button in the Tracks header):** `GET /api/rip/disc` streams an uncompressed **Store-mode `.zip`** (`<Artist> - <Album>.zip`) containing every audio track as `.wav` (automatically skipping data tracks on Enhanced CDs) plus `cover.jpg` when cached in LittleFS, with on-the-fly ROM CRC32 (`esp_rom_crc32_le`) and exact `Content-Length`.
+- **Non-blocking async streaming & cancel:** Ripping runs asynchronously in its own worker task via `httpd_req_async_handler_begin()` ([`main/rip.c`](../main/rip.c)), keeping `/api/status` and the Web UI responsive with a live progress bar, measured speed (`~2.1×` realtime / `~368 KiB/s` over Wi-Fi), and an instant **Cancel** button (`POST /api/cmd?c=rip_cancel`). Playback pauses cleanly while a rip holds the drive.
+
+### TODO: Ripping to Internal microSD Card
+
+- [ ] **Identify onboard microSD slot pinout:** Probe/verify the exact GPIO mapping and bus mode (1-bit/4-bit SDMMC vs SPI) of the onboard microSD slot on this ESP32-S3-N16R8 board once a test microSD card is inserted, and expose configurable pins in `components/s3_devkit/Kconfig`.
+- [ ] **Implement ripping to internal SD card:** Mount FAT32/exFAT via ESP-IDF `sdmmc`/`fatfs` (with a PSRAM write buffer), write canonical `.wav` album folders (`/<Artist> - <Album>/01 - <Title>.wav` + `cover.jpg`) directly to the card at full USB speed (~3.7× realtime), and add a **Rip to SD** button & status readout in the Web UI.
+- [ ] **Enclosure update (optional):** Add a microSD card access slot to `cad/build_enclosure.py` aligned with the board's onboard slot once verified.
+
+## 3D-Printed Desktop Enclosure
+
+A parametric, **100% support-free 3-piece stacked** 3D-printed enclosure (`156 × 176 × 58 mm`, fits any `220 × 220 mm` bed) is included in [`cad/`](../cad/README.md). The lower tier houses the 9.5 mm Slimtype ODD with a dedicated **`43 mm` rear Slimline SATA connector & JMicron bridge bay**, the upper tier stacks the Innomaker HiFi DAC HAT (3.5 mm + RCA jacks out the left wall) and ESP32-S3-DevKitC (USB-C ports facing straight into the open rear drop-bay), and the top lid carries **6× Cherry MX mechanical keyswitch** cutouts.
+
+![3D-printed enclosure hero render](img/enclosure_hero.png)
+
+![3D-printed enclosure interior layout](img/enclosure_interior.png)
+
+![3D-printed enclosure exploded stack](img/enclosure_exploded.png)
+
+See [`cad/README.md`](../cad/README.md) for printable STLs/STEPs ([`enclosure_lower.stl`](../cad/enclosure_lower.stl), [`enclosure_upper.stl`](../cad/enclosure_upper.stl), [`enclosure_lid.stl`](../cad/enclosure_lid.stl)), full assembly files, print settings, fastener BOM, and the parametric FreeCAD generator ([`cad/build_enclosure.py`](../cad/build_enclosure.py)).
+
 ## Files Added / Changed in This Fork
 
 - [`CMakePresets.json`](../CMakePresets.json) — added `s3_devkit` preset (`build_s3_devkit/`, `sdkconfig.s3_devkit`, `CD_BOARD=s3_devkit`).
@@ -102,4 +128,6 @@ You can also upload `build_s3_devkit/usbhost_cd.bin` directly in the web UI at `
 - [`sdkconfig.defaults.s3_devkit`](../sdkconfig.defaults.s3_devkit) — UART0 default console (`GPIO43/44`) for DevKitC.
 - [`components/s3_devkit/`](../components/s3_devkit/) — board component (`board.h`, `Kconfig`, `s3_devkit.c`, `CMakeLists.txt`, `idf_component.yml`).
 - [`main/audio_out.c`](../main/audio_out.c) — optional `BOARD_I2S_BCK_64FS` (`32-bit` slot + `32-BCK` `WS` width, updated `a` expected BCK frequency) and skipping unused (`< 0`) MCLK pins in `audio_out_check_pins()`.
+- [`main/rip.h`](../main/rip.h), [`main/rip.c`](../main/rip.c), [`main/player.h`](../main/player.h), [`main/player.c`](../main/player.c), [`main/web.h`](../main/web.h), [`main/web.c`](../main/web.c), [`main/web/index.html`](../main/web/index.html) — async HTTP CD-DA ripper (`GET /api/rip/track?t=N` canonical WAV, `GET /api/rip/disc` Store-mode ZIP + `cover.jpg`, `POST /api/cmd?c=rip_cancel`, live Web UI progress & download buttons).
 - [`docs/wiring_s3_devkit_innomaker_dac.svg`](wiring_s3_devkit_innomaker_dac.svg) & [`docs/ESP32-S3-DevKitC-Innomaker-DAC.md`](ESP32-S3-DevKitC-Innomaker-DAC.md) — wiring diagram and documentation.
+- [`cad/`](../cad/README.md) — parametric stacked 2-tier FreeCAD enclosure (`build_enclosure.py`), printable STLs/STEPs (`enclosure_lower.*`, `enclosure_upper.*`, `enclosure_lid.*`), full assembly (`enclosure_assembly.*`), and renders (`docs/img/enclosure_*.png`).

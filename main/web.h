@@ -5,6 +5,8 @@
  *   GET  /api/status       player, network, firmware state (JSON)
  *   GET  /api/tracks       track list of the loaded disc (JSON)
  *   GET  /api/cover        cover art of the loaded disc (cached JPEG, 404 if none)
+ *   GET  /api/rip/track?t= stream one audio track as canonical 44.1 kHz 16-bit WAV
+ *   GET  /api/rip/disc     stream all audio tracks (+ cover.jpg) as Store-mode .zip
  *   POST /api/cmd?c=..&v=  player command, returns /api/status
  *   POST /api/wifi         form body ssid=..&pass=.. (URL-encoded)
  *   GET  /api/wifi/scan    nearby networks (JSON, takes ~2 s)
@@ -25,6 +27,6 @@
 #include "esp_http_server.h"
 
 /** Number of URI handlers web_register() adds */
-#define WEB_URI_HANDLERS 13
+#define WEB_URI_HANDLERS 15
 
 esp_err_t web_register(httpd_handle_t server);

@@ -131,3 +131,27 @@ int player_get_tracks(player_track_info_t *out, int max);
 /** Start playing as soon as a disc is loaded (persisted in NVS, default on) */
 bool player_get_autoplay(void);
 void player_set_autoplay(bool on);
+
+/** Audio track descriptor for direct CD-DA ripping */
+typedef struct {
+    int number;
+    uint32_t lba;
+    uint32_t length;                 /*!< sectors */
+    char title[PLAYER_TEXT_LEN];     /*!< CD-TEXT / metadata title, empty if none */
+} player_rip_track_t;
+
+/** Reserve the drive for ripping (stops playback). Returns false if no disc or already ripping. */
+bool player_rip_begin(void);
+
+/** Release the drive after ripping. */
+void player_rip_end(void);
+
+/** True while a rip session owns the drive. */
+bool player_is_ripping(void);
+
+/** Snapshot album/artist and all audio tracks of the loaded disc. Returns audio track count. */
+int player_rip_get_disc(char *album, size_t album_len, char *artist, size_t artist_len,
+                        player_rip_track_t *tracks, int max_tracks);
+
+/** Read @p count raw CD-DA sectors starting at @p lba into @p buf (count * 2352 bytes). */
+esp_err_t player_rip_read_sectors(uint32_t lba, uint32_t count, uint8_t *buf);

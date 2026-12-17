@@ -34,6 +34,7 @@
 #include "esp_netif.h"
 #include "meta.h"
 #include "meta_io.h"
+#include "rip.h"
 #include "web.h"
 
 static const char *TAG = "web";
@@ -211,6 +212,14 @@ static esp_err_t send_status(httpd_req_t *req)
     jw_kv_str(w, "release", mi.release);
     jw_kv_str(w, "error", mi.error);
 
+    rip_status_t rip;
+    rip_get_status(&rip);
+    jw_printf(w, "},\"rip\":{\"active\":%s,\"disc\":%s,\"track\":%d,\"idx\":%d,\"total\":%d,"
+              "\"pct\":%d,\"speed\":%"PRIu32".%"PRIu32",\"errors\":%"PRIu32,
+              rip.active ? "true" : "false", rip.whole_disc ? "true" : "false",
+              rip.track, rip.track_idx, rip.track_total, rip.pct,
+              rip.speed_x10 / 10, rip.speed_x10 % 10, rip.read_errors);
+
 #if BOARD_HAS_DISPLAY /* without a display, "display" is left out (the page hides its settings) */
     ui_backlight_cfg_t bl;
     ui_get_backlight(&bl);
@@ -310,6 +319,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         player_set_read_speed(MIN(MAX(arg, 0), 0xFFFF), atoi(m));
     } else if (!strcmp(c, "autoplay")) {
         player_set_autoplay(arg != 0);
+    } else if (!strcmp(c, "rip_cancel")) {
+        rip_cancel();
     } else {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Unknown command");
     }
@@ -578,6 +589,8 @@ esp_err_t web_register(httpd_handle_t server)
         {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = scan_handler},
         {.uri = "/api/meta/export", .method = HTTP_GET, .handler = meta_export_handler},
         {.uri = "/api/meta/import", .method = HTTP_POST, .handler = meta_import_handler},
+        {.uri = "/api/rip/track", .method = HTTP_GET, .handler = rip_track_handler},
+        {.uri = "/api/rip/disc", .method = HTTP_GET, .handler = rip_disc_handler},
     };
     httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found_handler);
     for (size_t i = 0; i < WEB_URI_HANDLERS; i++) {

@@ -59,14 +59,25 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .stats .bad b { color: var(--warn); }
 h2 { font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
 ol.tracks { list-style: none; margin: 0; padding: 0; }
-ol.tracks li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; padding: 8px 6px; border-radius: 8px; cursor: pointer; align-items: baseline; }
+ol.tracks li { display: grid; grid-template-columns: 28px 1fr auto auto; gap: 8px; padding: 6px; border-radius: 8px; cursor: pointer; align-items: center; }
 ol.tracks li:hover { background: var(--line); }
 ol.tracks li.current { color: var(--accent); }
 ol.tracks li.data { color: var(--dim); cursor: default; }
 ol.tracks .n, ol.tracks .len { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 13px; }
 ol.tracks li.current .n { color: var(--accent); }
 ol.tracks .sub { display: block; color: var(--dim); font-size: 13px; }
-.tracks-total { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; padding: 8px 6px 0; margin-top: 4px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+.tracks-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tracks-head h2 { margin: 0; }
+.tracks-head button { padding: 5px 10px; font-size: 13px; }
+.dl-btn { padding: 4px 6px; border-color: transparent; color: var(--dim); display: grid; place-items: center; }
+.dl-btn:hover { color: var(--accent); border-color: var(--line); }
+.dl-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.rip-box { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); border: 1px solid var(--line);
+           border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 6px; font-size: 13px; }
+.rip-box[hidden] { display: none; }
+.rip-box .row { justify-content: space-between; }
+.rip-box button { padding: 4px 10px; font-size: 12px; }
+.tracks-total { display: grid; grid-template-columns: 28px 1fr auto auto; gap: 8px; padding: 8px 6px 0; margin-top: 4px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
 .tracks-total span:first-child { grid-column: 2; }
 .tracks-total .len { font-variant-numeric: tabular-nums; }
 .tracks-total[hidden] { display: none; }
@@ -150,9 +161,16 @@ ul.nets .sub { color: var(--dim); font-size: 13px; }
   </div>
 
   <div class="card">
-    <h2>Tracks</h2>
+    <div class="tracks-head">
+      <h2>Tracks</h2>
+      <button type="button" id="rip-disc-btn" hidden>Rip disc (.zip)</button>
+    </div>
+    <div class="rip-box" id="rip-box" hidden>
+      <div class="row"><span id="rip-text">Ripping…</span><button type="button" id="rip-cancel">Cancel</button></div>
+      <progress id="rip-prog" max="100" value="0"></progress>
+    </div>
     <ol class="tracks" id="tracks"></ol>
-    <div class="tracks-total" id="tracks-total" hidden><span>Total</span><span class="len" id="tracks-total-len"></span></div>
+    <div class="tracks-total" id="tracks-total" hidden><span>Total</span><span class="len" id="tracks-total-len"></span><span></span></div>
     <div class="empty" id="notracks">No disc</div>
   </div>
 
@@ -309,6 +327,7 @@ function setConn(ok, text) {
 function render(s) {
   st = s;
   const disc = s.state !== "nodisc";
+  const rip = s.rip || {active: false};
   if (s.ota >= 0) {
     $("title").textContent = "Firmware update " + s.ota + "%";
   } else {
@@ -317,13 +336,24 @@ function render(s) {
   $("album").textContent = disc ? ([s.artist, s.album].filter(Boolean).join(" — ") || "Audio CD") : " ";
   $("performer").textContent = disc ? s.performer : "";
   $("trackno").textContent = disc ? `Track ${s.track} / ${s.tracks}` : "";
-  $("state").textContent = {playing: "Playing", paused: "Paused", stopped: "Stopped"}[s.state] || "";
+  $("state").textContent = rip.active ? `Ripping ${rip.pct}%` : ({playing: "Playing", paused: "Paused", stopped: "Stopped"}[s.state] || "");
   $("pos").textContent = disc ? mmss(s.pos) : "--:--";
   $("len").textContent = disc ? mmss(s.len) : "--:--";
   $("fill").style.width = (disc && s.len ? Math.min(100, 100 * s.pos / s.len) : 0) + "%";
-  $("bar").classList.toggle("disabled", !disc);
+  $("bar").classList.toggle("disabled", !disc || rip.active);
   $("playicon").setAttribute("d", s.state === "playing" ? ICON_PAUSE : ICON_PLAY);
-  document.querySelectorAll(".transport button").forEach(b => { b.disabled = !disc && b.dataset.cmd !== "eject"; });
+  document.querySelectorAll(".transport button").forEach(b => { b.disabled = rip.active || (!disc && b.dataset.cmd !== "eject"); });
+  $("rip-box").hidden = !rip.active;
+  if (rip.active) {
+    const spd = rip.speed ? ` (${rip.speed.toFixed(1)}×)` : "";
+    const errs = rip.errors ? ` · ${rip.errors} err` : "";
+    $("rip-text").textContent = rip.disc
+      ? `Ripping disc — Track ${rip.track} (${rip.idx}/${rip.total}) · ${rip.pct}%${spd}${errs}`
+      : `Ripping Track ${rip.track} · ${rip.pct}%${spd}${errs}`;
+    $("rip-prog").value = rip.pct;
+  }
+  $("rip-disc-btn").disabled = !disc || rip.active;
+  document.querySelectorAll(".dl-btn").forEach(b => { b.disabled = rip.active; });
 
   if (!volDragging && !volTimer) { $("vol").value = s.volume; $("volv").textContent = s.volume + "%"; }
   $("buf").textContent = s.buffer + "%";
@@ -455,7 +485,18 @@ async function loadTracks() {
     name.textContent = t.title || (t.audio ? `Track ${t.n}` : "Data track");
     if (t.performer) { const sub = document.createElement("span"); sub.className = "sub"; sub.textContent = t.performer; name.append(sub); }
     const len = document.createElement("span"); len.className = "len"; len.textContent = mmss(t.len);
-    li.append(n, name, len);
+    const dl = document.createElement("button");
+    dl.type = "button"; dl.className = "dl-btn";
+    if (t.audio) {
+      dl.title = `Download Track ${t.n} (.wav)`;
+      dl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"/></svg>';
+      dl.disabled = !!(st && st.rip && st.rip.active);
+      dl.onclick = e => { e.stopPropagation(); location.href = `/api/rip/track?t=${t.n}`; };
+    } else {
+      dl.style.visibility = "hidden";
+      dl.disabled = true;
+    }
+    li.append(n, name, len, dl);
     if (t.audio) li.onclick = () => cmd("track", t.n);
     return li;
   }));
@@ -465,6 +506,7 @@ async function loadTracks() {
   const audio = list.filter(t => t.audio);
   const total = audio.length === list.length ? st.disc_len : audio.reduce((a, t) => a + t.len, 0);
   $("tracks-total").hidden = !audio.length;
+  $("rip-disc-btn").hidden = !audio.length;
   $("tracks-total-len").textContent = mmss(total);
 }
 
@@ -548,6 +590,8 @@ $("meta-forget-all").addEventListener("click", async () => {
 });
 
 $("meta-export").addEventListener("click", () => { location.href = "/api/meta/export"; });
+$("rip-disc-btn").addEventListener("click", () => { location.href = "/api/rip/disc"; });
+$("rip-cancel").addEventListener("click", () => cmd("rip_cancel"));
 $("meta-file").addEventListener("change", e => { $("meta-import").disabled = !e.target.files.length; });
 $("meta-import-form").addEventListener("submit", e => {
   e.preventDefault();

@@ -25,7 +25,7 @@ if(has_display)
     set(ui_reqs esp_lvgl_port lvgl)
 endif()
 
-idf_component_register(SRCS "cd_player_main.c" "player.c" "audio_out.c" "net.c" "ota.c" "storage.c" "web.c" "meta.c" "meta_io.c" "discid.c" "captive_dns.c" "auth.c"
+idf_component_register(SRCS "cd_player_main.c" "player.c" "audio_out.c" "net.c" "ota.c" "storage.c" "web.c" "rip.c" "meta.c" "meta_io.c" "discid.c" "captive_dns.c" "auth.c"
                             ${ui_srcs}
                     INCLUDE_DIRS ""
                     EMBED_TXTFILES "web/index.html"
